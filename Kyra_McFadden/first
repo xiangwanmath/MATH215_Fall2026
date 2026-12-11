@@ -1,0 +1,285 @@
+%pip install biopython
+
+print("RUNX2 is the gene responsible for bone, cartilage, and tooth development.\nHow does RUNX2 compare in humans to other mammals?\n")
+
+from Bio import SeqIO
+from pathlib import Path
+
+data_folder = Path("data")
+
+# creates a dictionary to keep sequences in 
+sequences = {}
+files = {"Human": "human.fasta", "Whale": "whale.fasta", "Bat": "brownbat.fasta"}
+
+for species, filename in files.items():
+    file_path = data_folder / filename
+    records = list(SeqIO.parse(file_path, "fasta")) 
+
+    if len(records) != 1: #only want one RUNX2 sequence to compare. 
+        print(f"{filename} contains {len(records)} sequences.\n Expected only one sequence.")
+    else:
+        sequences[species] = str(records[0].seq).upper() # converts seq to an uppercase string 
+
+for species, dna in sequences.items():
+    print(f"Species: {species}")
+    print(f"Length of sequence: {len(dna)}")
+    print(f"First 50 nucleotides: {dna[:50]}")
+    print()
+from Bio.Align import PairwiseAligner
+from itertools import combinations
+
+aligned = PairwiseAligner()
+
+aligned.mode = "global" 
+aligned.match_score = 2
+aligned.mismatch_score = -1
+aligned.open_gap_score = -5
+aligned.extend_gap_score = -0.5
+
+def similarity(aligned_sequences):
+    matches = 0
+    compared_sequences = 0
+
+    for base1, base2 in zip(*aligned_sequences):
+        if base1 not in "ACGT" or base2 not in "ACGT":
+            continue
+        compared_sequences +=1
+
+        if base1 == base2:
+            matches += 1
+
+    if compared_sequences == 0:
+        return 0
+    similarity = (matches / compared_sequences) * 100
+    return similarity
+
+alignments = {}
+
+for species1, species2 in combinations(sequences, 2):
+    dna1 = sequences[species1]
+    dna2 = sequences[species2]
+
+    aligned_sequences = aligned.align(dna1, dna2)[0]
+    alignments[(species1, species2)] = aligned_sequences
+    
+    similarity_final = similarity(aligned_sequences)
+
+    print(f"{species1} vs {species2}")
+    print(f"Alignment score: {aligned_sequences.score}")
+    print(f"{species1} and {species2} similarity: {similarity_final:.2f}%\n")
+    print(aligned_sequences)
+
+def seq_differences(alignments):
+    differences = []
+
+    for base1, base2 in zip(*alignments):
+        if base1 =="-" or base2 =="-":
+            differences.append(2)
+        elif base1 == base2:
+            differences.append(0)
+        else:
+            differences.append(1)
+
+    return differences
+    
+human_whale = alignments[("Human", "Whale")]
+human_bat = alignments[("Human", "Bat")]
+whale_bat = alignments[("Whale", "Bat")]
+
+differences = seq_differences(human_whale)
+differences2 = seq_differences(human_bat)
+differences3 = seq_differences(whale_bat)
+
+dna1 = human_whale[0]
+dna2 = human_whale[1]
+
+print("Human vs Whale")
+
+for i in range(0, len(differences), 100): 
+    row = differences[i:i+100]
+
+    print(f"Positions: {i+1}-{i+len(row)}")
+    print("Human: " + dna1[i:i+100])
+    print("       ", end="")
+
+    for value in row:
+        if value == 0:
+            print("\033[34m|\033[0m", end="")
+        elif value == 1:
+            print("\033[38;5;205mX\033[0m", end="")
+        else: 
+            print("\033[33m-\033[0m", end="")
+    print()
+    print("Whale: " + dna2[i:i+100])
+    print("\n")
+
+dna1 = human_bat[0]
+dna2 = human_bat[1]
+
+print("Human vs bat")
+
+for i in range(0, len(differences2), 100): 
+    row = differences2[i:i+100]
+    
+    print(f"Positions: {i+1}-{i+len(row)}")
+    print("Human: " + dna1[i:i+100])
+    print("       ", end="")
+
+    for value in row:
+        if value == 0:
+            print("\033[34m|\033[0m", end="")
+        elif value == 1:
+            print("\033[38;5;205mX\033[0m", end="")
+        else: 
+            print("\033[33m-\033[0m", end="")
+    print()
+    print("Bat:   " + dna2[i:i+100])
+    print("\n")
+
+dna1 = whale_bat[0]
+dna2 = whale_bat[1]
+
+print("Whale vs Bat")
+
+for i in range(0, len(differences3), 100): 
+    row = differences3[i:i+100]
+    
+    print(f"Positions: {i+1}-{i+len(row)}")
+    print("Whale: " + dna1[i:i+100])
+    print("       ", end="")
+
+    for value in row:
+        if value == 0:
+            print("\033[34m|\033[0m", end="")
+        elif value == 1:
+            print("\033[38;5;205mX\033[0m", end="")
+        else: 
+            print("\033[33m-\033[0m", end="")
+    print()
+    print("Bat:   " + dna2[i:i+100])
+    print("\n")
+
+from matplotlib.colors import ListedColormap
+import matplotlib.pyplot as plt
+
+differences = seq_differences(human_whale)
+differences2 = seq_differences(human_bat)
+differences3 = seq_differences(whale_bat)
+
+
+# creating a value for colors 
+colors = ListedColormap(["skyblue", "pink", "black"])
+
+# human vs whale
+
+plt.figure(figsize=(15,2))
+
+plt.imshow([differences], cmap = colors, vmin = 0, vmax = 2, aspect="auto", interpolation="nearest")
+
+plt.title("RUNX2 DNA Alignment: Human vs Whale")
+plt.xlabel("Aligned Nucleotide Position")
+plt.yticks([])
+
+plt.show()
+
+# zoomed in human vs whale
+
+plt.figure(figsize=(15, 2))
+
+plt.imshow([differences], cmap=colors, vmin=0, vmax=2,
+           aspect="auto", interpolation="nearest")
+
+plt.xlim(1000, 1650)
+
+plt.title("RUNX2 DNA Alignment: Human vs Whale (Zoomed)")
+plt.xlabel("Aligned Nucleotide Position")
+plt.yticks([])
+
+plt.show()
+
+# human vs bat
+
+print("Similiarity percentage: 83.08%")
+
+plt.figure(figsize=(15,2))
+
+plt.imshow([differences2], cmap = colors, vmin = 0, vmax = 2, aspect="auto", interpolation="nearest")
+
+plt.title("RUNX2 DNA Alignment: Human vs Bat")
+plt.xlabel("Aligned Nucleotide Position")
+plt.yticks([])
+
+plt.show()
+
+# zoomed in human vs bat
+
+plt.figure(figsize=(15, 2))
+
+plt.imshow([differences2], cmap=colors, vmin=0, vmax=2,
+           aspect="auto", interpolation="nearest")
+
+plt.xlim(1000, 1650)
+
+plt.title("RUNX2 DNA Alignment: Human vs Bat (Zoomed)")
+plt.xlabel("Aligned Nucleotide Position")
+plt.yticks([])
+
+plt.show()
+
+# whale vs bat
+
+print("Similiarity percentage: 96.40%")
+
+plt.figure(figsize=(15,2))
+
+plt.imshow([differences3], cmap = colors, vmin = 0, vmax = 2, aspect="auto", interpolation="nearest")
+
+plt.title("RUNX2 DNA Alignment: Whale vs Bat")
+plt.xlabel("Aligned Nucleotide Position")
+plt.yticks([])
+
+plt.show()
+
+# zoomed in whale vs bat
+
+plt.figure(figsize=(15, 2))
+
+plt.imshow([differences3], cmap=colors, vmin=0, vmax=2,
+           aspect="auto", interpolation="nearest")
+
+plt.xlim(1050, 1650)
+
+plt.title("RUNX2 DNA Alignment: Whale vs Bat (Zoomed)")
+plt.xlabel("Aligned Nucleotide Position")
+plt.yticks([])
+
+plt.show()
+
+print("Similiarity percentage: 84.78%")
+
+import numpy as np
+
+similarity_map1 = np.array([
+    [100, 83.08, 96.40],
+    [83.08, 100, 84.78],
+    [96.40, 84.78, 100]])
+
+species_name = ["Human", "Whale", "Bat"]
+print(similarity_map1)
+
+import matplotlib.pyplot as plt
+
+plt.imshow(similarity_map1, cmap="hot", vmin = 70, vmax = 100)
+
+plt.colorbar(label = "DNA Similarity in Percentage")
+
+plt.xticks(range(3), species_name)
+plt.yticks(range(3), species_name)
+
+plt.title("RUNX2 DNA Sequence Similarities")
+
+for i in range(3):
+    for j in range(3):
+        plt.text(j, i, f"{similarity_map1[i, j]:.2f}%", ha="center", va="center")
+
+plt.show()
